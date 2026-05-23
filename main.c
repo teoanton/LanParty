@@ -1,139 +1,69 @@
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-struct Player {
-    char* firstName;
-    char* secondName;
-    int points;
-};
-typedef struct Player Player;
-
-struct Team
-{
-    char* teamName;
-    int playerNumb;
-    Player* players;
-    float teamPoints;
-    struct Team* next;
-};
-typedef struct Team Team;
-
-void sterge_bsn(char *s)
-{
-    int i = strlen(s) - 1;
-    while(i >= 0 && (s[i] == ' ' || s[i] == '\n')) {
-        s[i] = '\0';
-        i--;
-    }
-}
-
-float medie_pct(Team* e)
-{
-    float s = 0;
-    int i;
-    for (i = 0; i < e->playerNumb; i++)
-    {
-        s += e->players[i].points;
-    }
-    return (float)s / e->playerNumb;
-}
-
-void inserare_echipa(Team** cap, FILE* f)
-{
-    Team* nou = (Team*)malloc(sizeof(Team));
-    char aux[100];
-    int i;
-
-    if (fscanf(f, "%d ", &nou->playerNumb) != 1)
-        return;
-    fgets(aux, 100, f);
-    sterge_bsn(aux);
-
-    nou->teamName = (char*)malloc((strlen(aux) + 1) * sizeof(char));
-    strcpy(nou->teamName, aux);
-
-    nou->players = (Player*)malloc(nou->playerNumb * sizeof(Player));
-
-    for (i = 0; i < nou->playerNumb; i++)
-    {
-        char fn[50], sn[50];
-        fscanf(f, "%s %s %d", fn, sn, &nou->players[i].points);
-
-        nou->players[i].firstName = (char*)malloc((strlen(fn) + 1) * sizeof(char));
-        strcpy(nou->players[i].firstName, fn);
-
-        nou->players[i].secondName = (char*)malloc((strlen(sn) + 1) * sizeof(char));
-        strcpy(nou->players[i].secondName, sn);
-    }
-
-    nou->teamPoints = medie_pct(nou);
-    nou->next = *cap;
-    *cap = nou;
-}
-
-int calc_putere(int n)
-{
-    int p = 1;
-    while (p * 2 <= n) p *= 2;
-    return p;
-}
+#include "header.h"
 
 int main(int argc, char* argv[])
 {
-    if (argc < 4) return 1;
+    if (argc < 4)
+        return 1;
 
-    FILE *f1 = fopen(argv[1], "r");
-    FILE *f2 = fopen(argv[2], "r");
-    FILE *f3 = fopen(argv[3], "w");
+    FILE *f1 = fopen(argv[1], "r"), *f2 = fopen(argv[2], "r"), *f3 = fopen(argv[3], "w");
+    int v[5], n_echipe;
 
-    int v[5], i, n_echipe;
-    for (i = 0; i < 5; i++) fscanf(f1, "%d", &v[i]);
+    //citesc setarile pt taskuri din c.in
+    for (int i = 0; i < 5; i++)
+        fscanf(f1, "%d", &v[i]);
 
     Team* lista = NULL;
     fscanf(f2, "%d", &n_echipe);
-
-    for (i = 0; i < n_echipe; i++)
-    {
+    //populez lista cu echipele
+    for (int i = 0; i < n_echipe; i++)
         inserare_echipa(&lista, f2);
-    }
 
+    //elimin pana la putere de 2
     if (v[0] == 1)
     {
-        int target = calc_putere(n_echipe);
-        while (n_echipe > target)
+        int tgt = calc_putere(n_echipe);
+        while (n_echipe > tgt)
         {
-            float min = lista->teamPoints;
-            Team* t = lista;
-            while (t)
+            float min = 1000.0;
+            Team* it = lista;
+            //minim pct pt eliminare
+            while (it)
             {
-                if (t->teamPoints < min)
-                    min = t->teamPoints;
-                t = t->next;
+                if (it->teamPoints < min)
+                    min = it->teamPoints;
+                it = it->next;
             }
 
-            Team *curr = lista, *prev = NULL;
-            while (curr)
+            //elimin
+            Team *x = lista, *prev = NULL;
+            while (x)
             {
-                if (curr->teamPoints == min)
+                if (x->teamPoints == min)
                 {
                     if (prev == NULL)
-                        lista = curr->next;
-                    else prev->next = curr->next;
+                        lista = x->next;
+                    else
+                        prev->next = x->next;
 
-                    free(curr->teamName);
-                    free(curr->players);
-                    free(curr);
+                    free(x->teamName);
+                    for (int j = 0; j < x->playerNumb; j++)
+                    {
+                        free(x->players[j].firstName);
+                        free(x->players[j].secondName);
+                    }
+                    free(x->players);
+                    free(x);
 
                     n_echipe--;
                     break;
                 }
-                prev = curr;
-                curr = curr->next;
+                prev = x;
+                x = x->next;
             }
         }
     }
 
+    //pun in fisier echipele ramase
     Team* p = lista;
     while (p)
     {
@@ -141,10 +71,114 @@ int main(int argc, char* argv[])
         p = p->next;
     }
 
+    Team* lista_top8 = NULL;
+
+    if (v[1] == 1)
+    {
+        Queue* coada_meciuri = createQueue();
+        Node* stiva_castigatori = NULL;
+
+        //pun echipele ramase in coada de turneu
+        Team* q = lista;
+        while(q)
+        {
+            enQueue(coada_meciuri, q);
+            q = q->next;
+        }
+
+        int runda = 1;
+        while (n_echipe > 1)
+        {
+            fprintf(f3, "\n--- ROUND NO:%d\n", runda);
+            //dequeue la 2 echipe sa concureze
+            while (!isQueueEmpty(coada_meciuri))
+            {
+                Team* t1 = deQueue(coada_meciuri);
+                Team* t2 = deQueue(coada_meciuri);
+                //afisare meci
+                fprintf(f3, "%-33s-%33s\n", t1->teamName, t2->teamName);
+
+                //bonus la castigator si push la echipa
+                if (t1->teamPoints > t2->teamPoints)
+                {
+                    punctbonus(t1);
+                    push(&stiva_castigatori, t1);
+
+                    //free la pierzator
+                    free(t2->teamName);
+                    for (int j = 0; j < t2->playerNumb; j++)
+                    {
+                        free(t2->players[j].firstName);
+                        free(t2->players[j].secondName);
+                    }
+                    free(t2->players);
+                    free(t2);
+                }
+                else
+                {
+                    punctbonus(t2);
+                    push(&stiva_castigatori, t2);
+
+                    //free la pierzator
+                    free(t1->teamName);
+                    for (int j = 0; j < t1->playerNumb; j++)
+                    {
+                        free(t1->players[j].firstName);
+                        free(t1->players[j].secondName);
+                    }
+                    free(t1->players);
+                    free(t1);
+                }
+            }
+
+            fprintf(f3, "\nWINNERS OF ROUND NO:%d\n", runda);
+            n_echipe /= 2;
+
+            //iau castigatorii din stiva si ii pun in coada de invingatori
+            while (!isStackEmpty(stiva_castigatori))
+            {
+                Team* c = pop(&stiva_castigatori);
+                fprintf(f3, "%-34s-  %.2f\n", c->teamName, c->teamPoints);
+                enQueue(coada_meciuri, c);
+
+                //daca am ajuns la runda unde raman fix 8 echipe, le salvez in lista speciala
+                if (n_echipe == 8)
+                {
+                    adauga_in_lista(&lista_top8, c);
+                }
+            }
+            runda++;
+        }
+
+        //eliberez si campioana ramasa din coada la final de tot
+        Team* champ = deQueue(coada_meciuri);
+        if(champ != NULL)
+        {
+            free(champ->teamName);
+            free(champ);
+        }
+        free(coada_meciuri);
+    }
+
+    if (v[2] == 1)
+    {
+        fprintf(f3, "\nTOP 8 TEAMS:\n");
+        BSTNode* root_bst = NULL;
+
+        Team* temp = lista_top8;
+        while (temp != NULL)
+        {
+            root_bst = insert_bst(root_bst, temp);
+            temp = temp->next;
+        }
+
+        afis(root_bst, f3);
+    }
+
+
     fclose(f1);
     fclose(f2);
     fclose(f3);
-
 
     return 0;
 }
